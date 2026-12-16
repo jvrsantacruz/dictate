@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.3
+
+- `dictate setup` lists your plain layouts as IBus's own engines for them, `xkb:us:intl:eng`
+  rather than `us+intl`. GNOME Shell switches input sources on every password field unless all
+  of them are IBus engines, and on its lock screen that switch loops: on a machine left locked
+  for weeks IBus's simple engine reached 6 GB and the dictate engine stopped answering. A layout
+  IBus has no engine for stays as it was.
+
 ## 0.3.2
 
 - No change to what the packages install. They are now built outside the source tree, and every

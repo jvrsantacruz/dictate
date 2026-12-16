@@ -20,6 +20,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
+from xml.etree import ElementTree as ET
 
 from dictate import config
 from dictate.gnome.component import ENGINE, valid_layout
@@ -40,6 +41,8 @@ KEY_UNIT = "ydotool.service"
 # The dictate-whisper package's server, only while dictate would send it audio.
 TRANSCRIBER_UNIT = "dictate-whisper.service"
 ENGINE_WAIT = 15.0
+# IBus's own engines for the plain layouts, one per xkb layout and variant.
+SIMPLE_ENGINES = Path("/usr/share/ibus/component/simple.xml")
 DEFAULT_SHORTCUTS = {"en": "<Super>i", "es": "<Super>e"}
 DEFAULT_LANGUAGES = ("en", "es")
 SHORTCUT_KEY = "DICTATE_SHORTCUT_"
@@ -95,18 +98,53 @@ def pick_layout(sources: Sequence[tuple[str, str]], given: str) -> str:
     return next((name for kind, name in sources if kind == "xkb"), "us")
 
 
+def layout_engines(xml: str) -> dict[str, str]:
+    """IBus's engine for each xkb layout, `us+intl` to `xkb:us:intl:eng`.
+
+    Read from IBus's simple.xml.
+
+    The language part of the name varies, so it is read, never built. The first
+    engine for a layout wins, as IBus lists its default language first.
+    """
+    found: dict[str, str] = {}
+    # IBus's own component file, root's, installed by its package: not untrusted.
+    for engine in ET.fromstring(xml).iter("engine"):  # noqa: S314
+        name, layout = engine.findtext("name"), engine.findtext("layout")
+        if not name or not layout:
+            continue
+        variant = engine.findtext("layout_variant") or ""
+        found.setdefault(f"{layout}+{variant}" if variant else layout, name)
+    return found
+
+
 def merge_sources(
-    sources: Sequence[tuple[str, str]], layout: str
+    sources: Sequence[tuple[str, str]],
+    layout: str,
+    engines: dict[str, str] | None = None,
 ) -> list[tuple[str, str]]:
     """The engine first, the user's own sources after it, the layout among them.
 
     The plain layout stays as the way out: if the engine ever hangs, every key
     waits on it, and Super+Space has something to switch to.
+
+    With `engines`, every plain layout becomes IBus's own engine for it. GNOME
+    Shell turns IBus off in a password field unless every input source is an
+    IBus engine, and on its lock screen that switch feeds back: the change of
+    engine refocuses the field, focus brings IBus back, and round again, a
+    hundred times a second for as long as the screen stays locked. IBus's simple
+    engine grew to 6 GB that way on a machine left locked for weeks.
     """
-    rest = [s for s in sources if s != ("ibus", ENGINE)]
-    if ("xkb", layout) not in rest:
-        rest.insert(0, ("xkb", layout))
-    return [("ibus", ENGINE), *rest]
+    engines = engines or {}
+
+    def as_ibus(source: tuple[str, str]) -> tuple[str, str]:
+        kind, name = source
+        return ("ibus", engines[name]) if kind == "xkb" and name in engines else source
+
+    rest = [as_ibus(s) for s in sources if s != ("ibus", ENGINE)]
+    way_out = as_ibus(("xkb", layout))
+    if way_out not in rest:
+        rest.insert(0, way_out)
+    return [("ibus", ENGINE), *dict.fromkeys(rest)]
 
 
 def keybinding_path(lang: str) -> str:
@@ -399,7 +437,12 @@ def _ibus(s: Session, layout: str, program: str) -> bool:
 
 def _sources(s: Session, layout: str) -> None:
     current = parse_variant(s.get(*SOURCES))
-    wanted = merge_sources(current, layout)
+    try:
+        engines = layout_engines(SIMPLE_ENGINES.read_text(encoding="utf-8"))
+    except (OSError, ET.ParseError):
+        s.out(f"warning no {SIMPLE_ENGINES}: plain layouts stay xkb sources")
+        engines = {}
+    wanted = merge_sources(current, layout, engines)
     if list(current) != wanted:
         s.change(
             f"input sources: {format_sources(wanted)}",

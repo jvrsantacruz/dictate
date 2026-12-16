@@ -62,6 +62,52 @@ def test_merging_sources_twice_changes_nothing() -> None:
     assert_that(setup.merge_sources(once, "us+intl"), is_(equal_to(once)))
 
 
+SIMPLE_XML = """<component><engines>
+<engine><name>xkb:us::eng</name><layout>us</layout></engine>
+<engine><name>xkb:us:intl:eng</name><layout>us</layout><layout_variant>intl</layout_variant></engine>
+<engine><name>xkb:us:intl:fra</name><layout>us</layout><layout_variant>intl</layout_variant></engine>
+<engine><name>xkb:es::spa</name><layout>es</layout></engine>
+</engines></component>"""
+
+
+def test_layout_engines_reads_each_layouts_first_engine() -> None:
+    assert_that(
+        setup.layout_engines(SIMPLE_XML),
+        is_(
+            equal_to(
+                {"us": "xkb:us::eng", "us+intl": "xkb:us:intl:eng", "es": "xkb:es::spa"}
+            )
+        ),
+    )
+
+
+def test_plain_layouts_become_ibus_engines_so_no_source_is_xkb() -> None:
+    engines = setup.layout_engines(SIMPLE_XML)
+    assert_that(
+        setup.merge_sources(
+            [("xkb", "us+intl"), ("ibus", "mozc-jp")], "us+intl", engines
+        ),
+        is_(
+            equal_to(
+                [("ibus", "dictate"), ("ibus", "xkb:us:intl:eng"), ("ibus", "mozc-jp")]
+            )
+        ),
+    )
+
+
+def test_a_layout_ibus_lacks_stays_xkb() -> None:
+    assert_that(
+        setup.merge_sources([], "fr+bepo", setup.layout_engines(SIMPLE_XML)),
+        is_(equal_to([("ibus", "dictate"), ("xkb", "fr+bepo")])),
+    )
+
+
+def test_converting_twice_changes_nothing() -> None:
+    engines = setup.layout_engines(SIMPLE_XML)
+    once = setup.merge_sources([("xkb", "us+intl")], "us+intl", engines)
+    assert_that(setup.merge_sources(once, "us+intl", engines), is_(equal_to(once)))
+
+
 def test_other_shortcuts_are_kept_and_stale_ones_found() -> None:
     paths = [f"{BASE}custom0/", f"{BASE}dictate/", f"{BASE}dictate-fr/"]
     wanted, stale = setup.merge_paths(paths, ["en", "es"])

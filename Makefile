@@ -4,6 +4,10 @@ APPS = dictate dictate-indicator dictate-uinput dictate-whisper
 # Packages that install only where their dependencies exist: whisper.cpp is in
 # Ubuntu from 26.04.
 ONLY_ON = dictate-whisper=26.04
+# Docker's official Ubuntu images, from Amazon's public mirror: Docker Hub refuses
+# GitHub's runners. tools/deb-check reads the same name.
+UBUNTU_IMAGE ?= public.ecr.aws/docker/library/ubuntu
+export UBUNTU_IMAGE
 # Each package is built outside the checkout; its Makefile says where.
 deb_of = $(shell MAKEFLAGS= $(MAKE) -s --no-print-directory -C $(1) deb-path)
 DEBS = $(foreach app,$(APPS),$(call deb_of,$(app)))
@@ -37,9 +41,9 @@ deb-check: deb
 
 ## deb-battery  the generic deb battery: maintainer-script failure paths, per package
 deb-battery: deb
-	tools/deb-battery.sh --docker ubuntu:24.04 --docker ubuntu:26.04 \
+	tools/deb-battery.sh --docker $(UBUNTU_IMAGE):24.04 --docker $(UBUNTU_IMAGE):26.04 \
 	  $(foreach app,$(filter-out dictate-whisper,$(APPS)),$(call deb_of,$(app)))
-	tools/deb-battery.sh --docker ubuntu:26.04 $(call deb_of,dictate-whisper)
+	tools/deb-battery.sh --docker $(UBUNTU_IMAGE):26.04 $(call deb_of,dictate-whisper)
 
 ## ppa-check  the Launchpad source package of the last tag, and the packages
 ##            built from it alone in a clean container of each Ubuntu

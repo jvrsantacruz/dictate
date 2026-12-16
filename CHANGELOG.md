@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.3.3
+## 0.3.4
+
+The first release with the change below: 0.3.3 was tagged, but Docker Hub refused GitHub's
+build machines and no package was built. The package checks now pull Ubuntu from Amazon's
+public mirror of Docker's images.
 
 - `dictate setup` lists your plain layouts as IBus's own engines for them, `xkb:us:intl:eng`
   rather than `us+intl`. GNOME Shell switches input sources on every password field unless all

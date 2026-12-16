@@ -13,6 +13,9 @@
 # assumed. A package with a whisper-server unit is run and asked to transcribe.
 set -euo pipefail
 releases=${RELEASES:-24.04 26.04}
+# Docker's official images, from Amazon's public mirror: no login, no pull limit. Docker
+# Hub refused GitHub's runners on 2026-12-16 with a login they never asked to make.
+ubuntu=${UBUNTU_IMAGE:-public.ecr.aws/docker/library/ubuntu}
 only_on=${ONLY_ON:-}
 debs=()
 for deb in "$@"; do debs+=("$(realpath "$deb")"); done
@@ -59,7 +62,7 @@ done
 
 newest=${releases##* }
 echo "== lintian, ubuntu:$newest"
-docker run --rm "${mounts[@]}" "ubuntu:$newest" bash -c '
+docker run --rm "${mounts[@]}" "$ubuntu:$newest" bash -c '
   set -e
   apt-get update -qq >/dev/null
   DEBIAN_FRONTEND=noninteractive apt-get install -qq -y lintian >/dev/null
@@ -78,7 +81,7 @@ for release in $releases; do
     fi
   done
   docker run --rm "${mounts[@]}" -e NEW="$new" -e OLD="$old_debs" -e NAMES="$names" \
-    -e REFUSED="$refused" "ubuntu:$release" bash -c '
+    -e REFUSED="$refused" "$ubuntu:$release" bash -c '
     set -e
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq >/dev/null
